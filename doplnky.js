@@ -10,11 +10,17 @@ h1{display:flex;align-items:center;gap:8px}h1 svg{width:24px;height:24px;stroke:
 .chips button i{display:inline-grid;place-items:center;width:17px;height:17px;margin-right:5px;border-radius:50%;border:1px solid var(--mut);font:700 10px Archivo,sans-serif;font-style:normal}
 .odo{display:flex;gap:8px;margin:4px 0}.odo input{width:50%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 #typ{display:flex;gap:4px;margin-bottom:18px}#typ button{flex:1;padding:6px 4px;font-size:13px}
-#stitky{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}#stitky button{padding:3px 10px;font-size:13px}`;
+#stitky{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}#stitky button{padding:3px 10px;font-size:13px}
+.chips img{width:17px;height:17px;margin-right:5px;vertical-align:-3px}
+:root:not([data-theme=light]) .chips img{filter:invert(1)}
+.foot a.misto{position:relative;z-index:2;color:inherit}`;
 document.head.append(css);
 
 const vse=new Map(), bezFotky=new Set(), puvRender=render, puvBuild=build;
-let typ='vse', cekam;
+let typ='vse', cekam, vsechny=false;
+const VOLNE=['km','price','kw'];   // bez přednastavených mezí
+VOLNE.forEach(k=>{RANGES[k][1]=0;RANGES[k][2]=Infinity;rng[k]=[0,Infinity]});
+const text=(k,[a,b])=>[a>0?'od '+fmt[k](a):'',b<Infinity?'do '+fmt[k](b):''].join(' ').trim();
 const el=(tag,id,html)=>Object.assign(document.createElement(tag),{id,innerHTML:html||''});
 
 document.title='AutoTip.cz – ojetá auta a díly';
@@ -33,11 +39,27 @@ const stitky=el('div','stitky');$('#grid').before(stitky);
 
 build=function(){
  puvBuild();
- $$('[data-g=brand]').forEach(b=>{const i=document.createElement('i');i.textContent=b.dataset.v[0];i.setAttribute('aria-hidden','true');b.prepend(i)});
+ const pocet={};vse.forEach(c=>pocet[c.brand]=(pocet[c.brand]||0)+1);
+ const znacky=$$('[data-g=brand]').sort((a,b)=>(pocet[b.dataset.v]||0)-(pocet[a.dataset.v]||0));
+ znacky.forEach((b,n)=>{
+  const i=document.createElement('i');i.textContent=b.dataset.v[0];i.setAttribute('aria-hidden','true');
+  const logo=new Image();logo.alt='';
+  const jm=b.dataset.v.split('-')[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  logo.onload=()=>i.replaceWith(logo);
+  logo.src=`https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/${jm}.svg`;
+  b.prepend(i);b.parentNode.append(b);
+  b.hidden=!vsechny&&n>=9&&!sel.brand.has(b.dataset.v);
+ });
+ if(znacky.length>9){
+  const dalsi=el('button','dalsi','');dalsi.textContent=vsechny?'Méně značek':`+ Další (${znacky.length-9})`;
+  dalsi.onclick=()=>{vsechny=!vsechny;znacky.forEach((b,n)=>b.hidden=!vsechny&&n>=9&&!sel.brand.has(b.dataset.v));dalsi.textContent=vsechny?'Méně značek':`+ Další (${znacky.length-9})`};
+  znacky[0].parentNode.append(dalsi);
+ }
  Object.keys(RANGES).forEach(k=>{
   const d=document.createElement('div');d.className='odo';
-  d.innerHTML=[0,1].map(i=>`<input type="number" data-n="${k}" data-i="${i}" aria-label="${RANGES[k][0]} ${i?'do':'od'}">`).join('');
+  d.innerHTML=[0,1].map(i=>`<input type="number" data-n="${k}" data-i="${i}" placeholder="${i?'do':'od'}" min="0" aria-label="${RANGES[k][0]} ${i?'do':'od'}">`).join('');
   $('#o-'+k).after(d);
+  if(VOLNE.includes(k)){$('#o-'+k).hidden=true;$$(`[data-r="${k}"]`).forEach(x=>x.remove())}
  });
 };
 
@@ -48,15 +70,20 @@ render=function(){
  puvRender();
  $$('#grid .card').forEach(k=>{
   const c=vse.get(k.querySelector('.cover').getAttribute('href'));if(!c)return;
-  k.querySelector('.foot span').textContent='📍 '+(c.city?(c.region==='Praha'?c.city:`${c.city} (${c.region} kraj)`):(!c.region||c.region==='Neuvedeno'?'ČR':c.region+' kraj'));
+  const s=k.querySelector('.foot span');
+  if(!c.city){s.textContent='📍 '+(!c.region||c.region==='Neuvedeno'?'ČR':c.region+' kraj');return}
+  const a=document.createElement('a');a.className='misto';a.target='_blank';a.rel='noopener';
+  a.textContent=`📍 ${c.city}${c.psc?' '+c.psc:''}${c.region==='Praha'?'':', '+c.region+' kraj'}`;
+  a.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.gps||`${c.psc||''} ${c.city}, Česko`);
+  s.replaceChildren(a);
  });
- $$('[data-n]').forEach(i=>{if(i!==document.activeElement)i.value=rng[i.dataset.n][+i.dataset.i]});
+ $$('[data-n]').forEach(i=>{const v=rng[i.dataset.n][+i.dataset.i];if(i!==document.activeElement)i.value=v===Infinity||(v===0&&VOLNE.includes(i.dataset.n))?'':v});
  $$('[data-r]').forEach(i=>i.value=rng[i.dataset.r][+i.dataset.i]);
  $$('#typ button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.zal===typ));
  const s=[];
  if($('#q').value.trim())s.push(['q','',$('#q').value.trim()]);
  for(const k in sel)sel[k].forEach(v=>s.push(['g',k,v]));
- for(const k in rng){const r=RANGES[k];if(rng[k][0]!==r[1]||rng[k][1]!==r[2])s.push(['r',k,`${r[0]}: ${rtext(k)}`])}
+ for(const k in rng){const r=RANGES[k];if(rng[k][0]!==r[1]||rng[k][1]!==r[2])s.push(['r',k,`${r[0]}: ${VOLNE.includes(k)?text(k,rng[k]):rtext(k)}`])}
  stitky.replaceChildren(...s.map(([t,k,v])=>{
   const b=el('button','',''),text=v;b.textContent=text+' ✕';
   b.onclick=()=>{
@@ -73,9 +100,9 @@ prepinac.onclick=e=>{const z=e.target.dataset.zal;if(!z)return;typ=z;render();bu
 document.addEventListener('change',e=>{
  const k=e.target.dataset.n;if(!k)return;
  const i=+e.target.dataset.i,[,min,max]=RANGES[k];
- let v=e.target.value===''?(i?max:min):Math.min(max,Math.max(min,+e.target.value));
+ let v=e.target.value===''?(i?max:min):Math.min(max,Math.max(min,+e.target.value||0));
  rng[k][i]=i?Math.max(v,rng[k][0]):Math.min(v,rng[k][1]);
- e.target.value=rng[k][i];render();
+ e.target.value=rng[k][i]===Infinity||(VOLNE.includes(k)&&!rng[k][i])?'':rng[k][i];render();
 });
 document.addEventListener('error',e=>{
  const k=e.target.tagName==='IMG'&&e.target.closest('.card');if(!k)return;
