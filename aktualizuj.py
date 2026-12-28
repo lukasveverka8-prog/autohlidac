@@ -19,6 +19,23 @@ def cena_z_nazvu(nazev):
     cislice = re.sub(r'\D', '', m.group(1))
     return nazev[:m.start()].strip(), int(cislice) if cislice else None
 
+DILY = r'\b(díly|díl|kola|kolo|disky|disk|pneu\w*|alu|ráfk\w*|motor|převodovk\w*|nárazník\w*|světl[oa]\w*|blatník\w*|dveře|kapot\w*|výfuk\w*|chladič\w*|nosič\w*)\b'
+# hranice krajů podle PSČ jsou jen přibližné
+PSC = [(10,19,'Praha'),(25,29,'Středočeský'),(30,34,'Plzeňský'),(35,36,'Karlovarský'),(37,39,'Jihočeský'),(40,44,'Ústecký'),
+       (46,47,'Liberecký'),(50,52,'Královéhradecký'),(53,53,'Pardubický'),(54,55,'Královéhradecký'),(56,57,'Pardubický'),
+       (58,59,'Vysočina'),(60,69,'Jihomoravský'),(70,74,'Moravskoslezský'),(75,76,'Zlínský'),(77,79,'Olomoucký')]
+
+def misto(stranka):
+    m = re.search(r'Lokalita:(.*?)</tr>', stranka, re.S)
+    if not m: return {}
+    text = ' '.join(html.unescape(re.sub('<[^>]+>', ' ', m.group(1))).split())
+    psc = re.search(r'\b(\d{3}) ?\d{2}\b', text)
+    if not psc: return {}
+    mesto = (text[:psc.start()] + text[psc.end():]).strip(' ,')
+    p = int(psc.group(1)[:2])
+    kraj = next((k for a, b, k in PSC if a <= p <= b), None)
+    return {'city': mesto, 'region': kraj} if mesto and kraj else {}
+
 def zpracuj(nazev, odkaz, popis, datum):
     idm = re.search(r'auto\.bazos\.cz/inzerat/(\d+)/', odkaz)
     if not idm: return None
@@ -35,11 +52,13 @@ def zpracuj(nazev, odkaz, popis, datum):
     if km is None:
         tis = cislo(r'(\d{2,3})\s*tis\.?\s*km', text)
         km = tis * 1000 if tis else None
-    if not znacka or (rok is None and km is None): return None   # díly, pneu, poptávky
+    dil = 'na díly' in nazev.lower() or bool(re.search(DILY, nazev, re.I)) and (cena is None or cena < 30000)
+    if not dil and (not znacka or (rok is None and km is None)): return None
+    if dil: znacka = znacka or 'Ostatní'
     i = int(idm.group(1))
     palivo = next((p for p, v in [('Nafta', r'nafta|diesel|tdi|cdi|hdi'), ('Elektro', r'elektro'), ('Hybrid', r'hybrid'),
                    ('LPG', r'\blpg\b'), ('Benzín', r'benz[ií]n|tsi|tfsi|mpi')] if re.search(v, text, re.I)), 'Neuvedeno')
-    return dict(id=i, brand=znacka, name=nazev.strip(), body='Neuvedeno', year=rok, km=km,
+    return dict(kat='dily' if dil else 'auto', id=i, brand=znacka, name=nazev.strip(), body='Neuvedeno', year=rok, km=km,
                 kw=cislo(r'\b(\d{2,3})\s*kw\b', text), fuel=palivo,
                 price=cena,
                 country='ČR', region='Neuvedeno', source='Bazoš', color='#8fa3bd', extra='', url=odkaz,
@@ -68,18 +87,19 @@ def zkontroluj(auta):
         except OSError:
             continue
         a['checked'] = int(time.time())
+        doplnit(a, misto(stranka))
         m = re.search(r'class=["\']?popisdetail["\']?[^>]*>(.*?)</div>', stranka, re.S)
         if m:
             precteno += 1
             novy = zpracuj(a['name'], a['url'], m.group(1), a.get('date'))
             if novy:
-                for k in ('name', 'photo', 'price', 'checked'): novy.pop(k, None)
+                for k in ('name', 'photo', 'price', 'checked', 'kat'): novy.pop(k, None)
                 doplnit(a, novy)
         elif re.search(r'inzer[aá]t (?:byl )?(?:vymaz[aá]n|smaz[aá]n|neexistuje)', stranka, re.I):
             del auta[a['id']]; smazano += 1
         else:
             nejasne += 1
-    print(f'Přečteno inzerátů: {precteno}, smazáno: {smazano}, nerozpoznaných stránek: {nejasne}')
+    print(f'Přečteno inzerátů: {precteno}, smazáno: {smazano}, nerozpoznaných stránek: {nejasne}, s městem: {sum(1 for a in auta.values() if a.get("city"))}')
 
 def main():
     req = urllib.request.Request(FEED, headers={'User-Agent': 'AutoHlidac/1.0 (osobni projekt)'})
