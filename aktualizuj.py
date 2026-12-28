@@ -36,6 +36,9 @@ NEAUTO = r'\b(koup[ií]m|vykoup[ií]m|výkup|sháním|poptávám|pronájem|prona
 def druh(a):
     nazev, cena, km = a['name'], a.get('price'), a.get('km')
     if re.search(NEAUTO, nazev, re.I): return 'ostatni'
+    # sady kol bývají dražší než 30 000 Kč
+    if (re.search(r'\b(alu|kola|kol|disky|pneu\w*|elektrony)\b', nazev, re.I) and (cena or 0) < 150000
+            and not re.search(NAFTA + '|' + BENZIN, nazev, re.I) and not (km and km > 20000)): return 'dily'
     if je_dil(nazev, cena, km) or (re.search(DALSI_DILY, nazev, re.I) and (cena or 0) < 30000): return 'dily'
     motor = re.search(NAFTA + '|' + BENZIN + r'|\b\d{2,3} ?kw\b', nazev, re.I)
     dukazy = sum(bool(x) for x in (a.get('year'), km, a.get('kw'), motor))
