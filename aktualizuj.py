@@ -1,5 +1,5 @@
 # Stáhne nové inzeráty z RSS Bazoše a přidá je do cars.json (jen standardní knihovna)
-import json, re, html, urllib.request, xml.etree.ElementTree as ET
+import json, re, html, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
 FEED = 'https://www.bazos.cz/rss.php?rub=au'
@@ -45,6 +45,42 @@ def zpracuj(nazev, odkaz, popis, datum):
                 country='ČR', region='Neuvedeno', source='Bazoš', color='#8fa3bd', extra='', url=odkaz,
                 date=datum, photo=obr.group(1) if obr else f'https://www.bazos.cz/img/1t/{i % 1000:03d}/{i}.jpg')
 
+KONTROL = 80   # kolik inzerátů se zkontroluje při jednom spuštění
+
+def stahni(url):
+    req = urllib.request.Request(url, headers={'User-Agent': 'AutoHlidac/1.0 (osobni projekt)'})
+    return urllib.request.urlopen(req, timeout=30).read().decode('utf-8', 'replace')
+
+def doplnit(a, novy):
+    # přepíše jen to, co se opravdu našlo
+    for k, v in novy.items():
+        if v not in (None, '', 'Neuvedeno') or k not in a: a[k] = v
+
+def zkontroluj(auta):
+    smazano = precteno = nejasne = 0
+    for a in sorted(auta.values(), key=lambda a: a.get('checked', 0))[:KONTROL]:
+        time.sleep(1)
+        try:
+            stranka = stahni(a['url'])
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 410): del auta[a['id']]; smazano += 1
+            continue
+        except OSError:
+            continue
+        a['checked'] = int(time.time())
+        m = re.search(r'class=["\']?popisdetail["\']?[^>]*>(.*?)</div>', stranka, re.S)
+        if m:
+            precteno += 1
+            novy = zpracuj(a['name'], a['url'], m.group(1), a.get('date'))
+            if novy:
+                for k in ('name', 'photo', 'price', 'checked'): novy.pop(k, None)
+                doplnit(a, novy)
+        elif re.search(r'inzer[aá]t (?:byl )?(?:vymaz[aá]n|smaz[aá]n|neexistuje)', stranka, re.I):
+            del auta[a['id']]; smazano += 1
+        else:
+            nejasne += 1
+    print(f'Přečteno inzerátů: {precteno}, smazáno: {smazano}, nerozpoznaných stránek: {nejasne}')
+
 def main():
     req = urllib.request.Request(FEED, headers={'User-Agent': 'AutoHlidac/1.0 (osobni projekt)'})
     koren = ET.fromstring(urllib.request.urlopen(req, timeout=30).read())
@@ -55,11 +91,12 @@ def main():
         d = it.findtext('pubDate')
         a = zpracuj(it.findtext('title', ''), it.findtext('link', ''), it.findtext('description', ''),
                     parsedate_to_datetime(d).isoformat() if d else None)
-        if a: auta[a['id']] = a
+        if a: doplnit(auta.setdefault(a['id'], {}), a)
     for a in auta.values():   # oprava dříve uložených aut s cenou v názvu
         jmeno, cena = cena_z_nazvu(a['name'])
         a['name'] = jmeno
         if cena: a['price'] = cena
+    zkontroluj(auta)
     nej = sorted(auta.values(), key=lambda a: a['id'], reverse=True)[:MAX]
     json.dump(nej, open('cars.json', 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'Položek ve feedu: {len(list(koren.iter("item")))}, nových aut: {len(auta) - pred}, celkem: {len(nej)}')
