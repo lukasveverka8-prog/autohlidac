@@ -67,7 +67,9 @@ def misto(stranka):
     mesto = (text[:psc.start()] + text[psc.end():]).strip(' ,')
     p = int(psc.group(1)[:2])
     kraj = next((k for a, b, k in PSC if a <= p <= b), None)
-    return {'city': mesto, 'region': kraj} if mesto and kraj else {}
+    gps = re.search(r'maps/(?:place|search)/(-?\d+\.\d+,-?\d+\.\d+)', m.group(1))
+    if not mesto or not kraj: return {}
+    return {'city': mesto, 'region': kraj, 'psc': psc.group(0), 'gps': gps.group(1) if gps else None}
 
 def zpracuj(nazev, odkaz, popis, datum):
     idm = re.search(r'auto\.bazos\.cz/inzerat/(\d+)/', odkaz)
@@ -149,6 +151,7 @@ def main():
         a['name'] = jmeno
         if cena: a['price'] = cena
     for a in auta.values():   # jednorázově smaže chybné "Elektro" u dříve stažených aut
+        if a.get('city') and not a.get('psc'): a['checked'] = 0
         if not a.get('opraveno'):
             a['opraveno'] = True
             if a.get('fuel') == 'Elektro': a['fuel'] = urci_palivo(a['name']); a['checked'] = 0
