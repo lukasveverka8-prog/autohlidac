@@ -19,7 +19,25 @@ def cena_z_nazvu(nazev):
     cislice = re.sub(r'\D', '', m.group(1))
     return nazev[:m.start()].strip(), int(cislice) if cislice else None
 
-DILY = r'\b(díly|díl|kola|kolo|disky|disk|pneu\w*|alu|ráfk\w*|motor|převodovk\w*|nárazník\w*|světl[oa]\w*|blatník\w*|dveře|kapot\w*|výfuk\w*|chladič\w*|nosič\w*)\b'
+DILY = r'\b(díly|díl|dílů|kola|kolo|kol|koly|disky|disk|disků|pneu\w*|alu|elektrony|elektróny|ráfk\w*|poklice|motor|převodovk\w*|nárazník\w*|světl[oa]\w*|blatník\w*|dveře|kapot\w*|výfuk\w*|chladič\w*|nosič\w*|sada|sadu|5x1\d\d|r1[3-9])\b'
+NAFTA = r'\b(nafta|diesel|\w*tdi|tdci|cdi|hdi|bluehdi|crdi|dci|jtdm?|multijet|d-?4d|[1-3][.,]\d ?d)\b'
+BENZIN = r'\b(benz[ií]n\w*|tsi|tfsi|fsi|mpi|htp|gdi|t-gdi|vti|vvt-?i|tce|puretech|ecoboost)\b'
+ELEKTRO = r'\b(elektromobil\w*|elektromotor\w*|bev|\d{2,3} ?kwh|palivo:? ?elektro\w*|čistě elektrick\w*)\b'
+
+def je_dil(nazev, cena, km):
+    if re.search(r'na (náhradní )?díly', nazev, re.I): return True
+    if not re.search(DILY, nazev, re.I) or (cena or 0) >= 30000: return False
+    auto = km and km > 20000 and re.search(NAFTA + '|' + BENZIN, nazev, re.I)
+    return not auto
+
+def urci_palivo(nazev, text=''):
+    for t in (nazev, text):   # název má přednost před popisem
+        if re.search(r'\blpg\b', t, re.I): return 'LPG'
+        if re.search(r'\b(plug-?in|hybrid\w*|phev|mhev)\b', t, re.I): return 'Hybrid'
+        if re.search(NAFTA, t, re.I): return 'Nafta'
+        if re.search(BENZIN, t, re.I): return 'Benzín'
+        if re.search(ELEKTRO, t, re.I): return 'Elektro'
+    return 'Neuvedeno'
 # hranice krajů podle PSČ jsou jen přibližné
 PSC = [(10,19,'Praha'),(25,29,'Středočeský'),(30,34,'Plzeňský'),(35,36,'Karlovarský'),(37,39,'Jihočeský'),(40,44,'Ústecký'),
        (46,47,'Liberecký'),(50,52,'Královéhradecký'),(53,53,'Pardubický'),(54,55,'Královéhradecký'),(56,57,'Pardubický'),
@@ -52,12 +70,11 @@ def zpracuj(nazev, odkaz, popis, datum):
     if km is None:
         tis = cislo(r'(\d{2,3})\s*tis\.?\s*km', text)
         km = tis * 1000 if tis else None
-    dil = 'na díly' in nazev.lower() or bool(re.search(DILY, nazev, re.I)) and (cena is None or cena < 30000)
+    dil = je_dil(nazev, cena, km)
     if not dil and (not znacka or (rok is None and km is None)): return None
     if dil: znacka = znacka or 'Ostatní'
     i = int(idm.group(1))
-    palivo = next((p for p, v in [('Nafta', r'nafta|diesel|tdi|cdi|hdi'), ('Elektro', r'elektro'), ('Hybrid', r'hybrid'),
-                   ('LPG', r'\blpg\b'), ('Benzín', r'benz[ií]n|tsi|tfsi|mpi')] if re.search(v, text, re.I)), 'Neuvedeno')
+    palivo = urci_palivo(nazev, text)
     return dict(kat='dily' if dil else 'auto', id=i, brand=znacka, name=nazev.strip(), body='Neuvedeno', year=rok, km=km,
                 kw=cislo(r'\b(\d{2,3})\s*kw\b', text), fuel=palivo,
                 price=cena,
@@ -116,7 +133,13 @@ def main():
         jmeno, cena = cena_z_nazvu(a['name'])
         a['name'] = jmeno
         if cena: a['price'] = cena
+    for a in auta.values():   # jednorázově smaže chybné "Elektro" u dříve stažených aut
+        if not a.get('opraveno'):
+            a['opraveno'] = True
+            if a.get('fuel') == 'Elektro': a['fuel'] = urci_palivo(a['name']); a['checked'] = 0
     zkontroluj(auta)
+    for a in auta.values():   # přeřadí všechna uložená auta a díly
+        a['kat'] = 'dily' if je_dil(a['name'], a.get('price'), a.get('km')) else 'auto'
     nej = sorted(auta.values(), key=lambda a: a['id'], reverse=True)[:MAX]
     json.dump(nej, open('cars.json', 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'Položek ve feedu: {len(list(koren.iter("item")))}, nových aut: {len(auta) - pred}, celkem: {len(nej)}')
