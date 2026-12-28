@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AutoHlídač – ojetá auta z více portálů</title>
+<meta name="claude:search" content="Ukázkový český agregátor ojetých aut v tmavém režimu. Filtrování a řazení inzerátů z více portálů, oblíbené, přepínání Kč/€ a hp/kW a simulované placené upozornění (hlídací pes).">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1217;--panel:#161c24;--line:#27303c;--txt:#eef2f6;--mut:#93a0b1;--gold:#ffc53d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 Archivo,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+button,input,select{font:inherit;color:inherit}
+button,select,.in{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.gold{background:var(--gold);border-color:var(--gold);color:#1b1400;font-weight:700}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;align-items:center}
+h1{font-size:20px;font-weight:800;margin:0 auto 0 0}
+.wrap{display:grid;grid-template-columns:290px 1fr;gap:20px;padding:16px;max-width:1500px;margin:auto}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;align-self:start}
+fieldset{border:0;padding:0;margin:0 0 18px}
+legend{font-weight:700;margin-bottom:8px;padding:0}
+.in{width:100%;background:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:4px 10px;background:var(--bg);font-size:13px}
+.chips button[aria-pressed=true],.seg[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+input[type=range]{width:100%;accent-color:var(--gold);margin:0;display:block;height:24px}
+output{color:var(--mut);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+#count{font-size:18px;font-weight:700;margin-right:auto}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card:hover{border-color:#56657a}
+.pic{position:relative;aspect-ratio:16/10;background:linear-gradient(#263140 62%,#1b222c 62%)}
+.pic svg{width:100%;height:100%;display:block}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.badge{position:absolute;top:10px;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;background:#0e1217d9}
+.src{left:10px;border-left:4px solid var(--c)}.time{right:10px;font-weight:500}
+.body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+h3{margin:0;font-size:16px}
+.price{font-size:23px;font-weight:800;color:var(--gold)}
+.tags{display:flex;flex-wrap:wrap;gap:5px}.tags span{background:var(--bg);border-radius:6px;padding:3px 8px;font-size:12.5px}
+.foot{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px;margin-top:auto}
+.foot span{margin-right:auto}
+.cover{position:absolute;inset:0;z-index:1}
+.act{position:relative;z-index:2;padding:4px 11px;background:var(--bg);text-decoration:none;color:var(--txt);border:1px solid var(--line);border-radius:8px;font-size:16px}
+.act[aria-pressed=true]{color:#ff6b81}
+#grid.list{grid-template-columns:1fr}.list .card{flex-direction:row}.list .pic{width:280px;flex:none;align-self:center}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:16px;width:min(460px,94vw);padding:22px}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 6px}dialog label{display:block;margin:12px 0 4px}
+#sum{background:var(--bg);border-radius:8px;padding:10px 12px 10px 28px;margin:12px 0}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+#ftoggle{display:none}
+@media(max-width:800px){.wrap{grid-template-columns:1fr;padding:12px}#ftoggle{display:inline-block}aside{display:none}aside.open{display:block}}
+@media(max-width:560px){.list .card{flex-direction:column}.list .pic{width:100%}}
+</style>
+</head>
+<body>
+<header>
+<h1>AutoHlídač</h1>
+<button id="ftoggle" aria-expanded="false">Filtry</button>
+<button id="cur" title="Přepnout měnu">Kč</button>
+<button id="pow" title="Přepnout jednotku výkonu">kW</button>
+<button id="favs" class="seg" aria-pressed="false">♥ Oblíbené (0)</button>
+<button class="gold alert">🔔 Dostávat upozornění</button>
+</header>
+<div class="wrap">
+<aside id="side">
+<fieldset><input id="q" class="in" type="search" placeholder="Model nebo výbava, např. tažné" aria-label="Hledat"></fieldset>
+<div id="filters"></div>
+<button id="reset">Vymazat filtry</button>
+<fieldset style="margin:18px 0 0"><button class="gold alert" style="width:100%">🔔 Dostávat upozornění za 50 Kč</button></fieldset>
+</aside>
+<main>
+<div class="bar">
+<div id="count" aria-live="polite"></div>
+<select id="sort" aria-label="Řazení"><option value="new">Nejnovější</option><option value="cheap">Nejlevnější</option><option value="exp">Nejdražší</option><option value="km">Nejnižší nájezd</option></select>
+<button class="seg" data-view="grid" aria-pressed="true">Mřížka</button>
+<button class="seg" data-view="list" aria-pressed="false">Seznam</button>
+</div>
+<div id="grid"></div>
+<p style="color:var(--mut);font-size:12.5px">Skutečné inzeráty z Bazoše, stav k 28. 12. 2026. Kurz pro přepočet: 1 € = 24,50 Kč.</p>
+</main>
+</div>
+<dialog id="dlg">
+<div id="offer">
+<h2>Hlídací pes za 50 Kč</h2>
+<div>Jakmile se na některém portálu objeví auto podle vašeho filtru, pošleme vám zprávu.</div>
+<ul id="sum"></ul>
+<label for="ch">Kam posílat upozornění</label>
+<select id="ch" class="in"><option>E-mail</option><option>SMS</option><option>WhatsApp</option></select>
+<label for="contact" id="clabel">E-mailová adresa</label>
+<input id="contact" class="in" type="email" placeholder="jan@example.cz">
+<div id="err" role="alert" style="color:#ff8a8a"></div>
+<p><b style="color:var(--gold);font-size:22px">50 Kč</b> Demo: nic se neplatí ani neodesílá.</p>
+<div class="row"><button class="close">Zavřít</button><button id="pay" class="gold">Aktivovat za 50 Kč (simulace)</button></div>
+</div>
+<div id="done" hidden><h2>Hlídací pes je aktivní (ukázka)</h2><p id="dtext"></p><div class="row"><button class="close gold">Hotovo</button></div></div>
+</dialog>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], RATE=24.5;
+const SC={'Bazoš':'#f2994a','Sauto':'#ff5d5d','AAA Auto':'#3ecf8e','Mobile.de':'#5b9dff','Kleinanzeigen':'#b6e34a'};
+// značka, model, karoserie, rok, km, kW, palivo, cena Kč, země, kraj, zdroj, stáří v min, barva, výbava
+const RAW=[];
+const slug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-');
+const URLS={'Bazoš':c=>'https://auto.bazos.cz/?hledat='+encodeURIComponent(c),'Sauto':(c,b)=>'https://www.sauto.cz/inzerce/osobni/'+slug(b),'AAA Auto':()=>'https://www.aaaauto.cz/ojete-vozy/','Mobile.de':()=>'https://suchen.mobile.de/fahrzeuge/search.html','Kleinanzeigen':c=>'https://www.kleinanzeigen.de/s-autos/'+slug(c)+'/k0c216'};
+// FOTKY: pořadí auta (od 0) → přímá adresa náhledové fotky z inzerátu, např. 0:'https://.../foto.jpg'
+const FOTKY={};
+// skutečné inzeráty z Bazoše, stav k 28. 12. 2026
+const REAL=[
+['Audi','A5 3.0 TDI','Kupé',2009,285000,176,'Nafta',195000,'Středočeský',60480,'S-line, quattro, Bang & Olufsen','226538164/audi-a5-30tdi-176kw','1/164/226538164.jpg'],
+['Audi','A5 3.0 TDI','Neuvedeno',2008,280000,176,'Nafta',140000,'Olomoucký',120,'manuál, kožené sedačky','228250385/audi-a5-30-tdi','1t/385/228250385.jpg?t=1798466386'],
+['Audi','A5 Sportback 2.0 TFSI','Hatchback',2010,249000,155,'Benzín',175000,'Jihočeský',180,'quattro, S line','228242548/audi-a5-sportback-20-tfsi-155kw-2010-quattro-3x-s-line','1t/548/228242548.jpg'],
+['Audi','A5 2.0 TDI','Neuvedeno',2009,239000,125,'Nafta',158000,'Středočeský',240,'nové brzdy','228238432/audi-a5-20tdi-125-kw','1t/432/228238432.jpg'],
+['Audi','A5 Sportback 2.0 TDI','Hatchback',2012,196185,130,'Nafta',249000,'Královéhradecký',1500,'automat, S line','228215967/audi-a5-sportback-s-line-20-tdi-130-kw-automat','1t/967/228215967.jpg?t=1798452936'],
+['Audi','A5 3.0 TDI quattro','Neuvedeno',2011,278000,176,'Nafta',200000,'Jihomoravský',1600,'quattro','228196578/audi-a5-quattro-30-tdi','1t/578/228196578.jpg'],
+['BMW','116i','Hatchback',2008,213000,90,'Benzín',49000,'Středočeský',15840,'nová STK, manuál','227872696/bmw-116i-e81-r-v-2008-nova-stk-bez-koroze','1t/696/227872696.jpg?t=1797513802']];
+// url = v ostré verzi přesná adresa konkrétního inzerátu
+const CARS=RAW.map((r,id)=>{const [brand,model,body,year,km,kw,fuel,price,country,region,source,mins,color,extra]=r,name=brand+' '+model;return{id,brand,name,body,year,km,kw,fuel,price,country,region,source,mins,color,extra,url:URLS[source](name,brand)}});
+
+REAL.forEach((r,i)=>{const [brand,model,body,year,km,kw,fuel,price,region,mins,extra,path,img]=r,id=100+i;FOTKY[id]='https://www.bazos.cz/img/'+img;CARS.push({id,real:true,brand,name:brand+' '+model,body,year,km,kw,fuel,price,country:'ČR',region,source:'Bazoš',mins,color:'#8fa3bd',extra,url:'https://auto.bazos.cz/inzerat/'+path+'.php'})});
+const GROUPS={brand:'Značka',body:'Karoserie',fuel:'Palivo',country:'Země',region:'Kraj / oblast',source:'Zdroj'};
+const RANGES={year:['Rok výroby',1990,2027,1],km:['Nájezd',0,600000,5000],price:['Cena',0,5000000,10000],kw:['Výkon',20,600,5]};
+let cur='Kč',unit='kW',onlyFav=false,view='grid',sel,rng,favs=new Set();
+try{favs=new Set(JSON.parse(localStorage.getItem('favs'))||[])}catch(e){}
+const num=n=>n==null?'?':Math.round(n).toLocaleString('cs-CZ');
+const money=v=>v==null?'Cena neuvedena':cur==='Kč'?num(v)+' Kč':num(v/RATE)+' €';
+const power=k=>k==null?'výkon ?':unit==='kW'?k+' kW':Math.round(k*1.341)+' hp';
+const fmt={year:v=>v,km:v=>num(v)+' km',price:money,kw:power};
+const ago=m=>m<60?`Před ${m} min`:m<1440?`Před ${Math.floor(m/60)} h`:`Před ${Math.floor(m/1440)} d`;
+
+function build(){
+ sel=Object.fromEntries(Object.keys(GROUPS).map(k=>[k,new Set()]));
+ rng=Object.fromEntries(Object.entries(RANGES).map(([k,r])=>[k,[r[1],r[2]]]));
+ const all=Object.keys(GROUPS);
+ const bodies=['Hatchback','Kombi','Sedan','SUV','Kupé','Kabriolet','MPV','Van','Pickup'];
+ const group=k=>`<fieldset><legend>${GROUPS[k]}</legend><div class="chips">${(k==='body'?bodies:k==='fuel'?['Benzín','Nafta','Hybrid','Elektro','LPG']:[...new Set(CARS.map(c=>c[k]))].sort((a,b)=>a.localeCompare(b,'cs'))).map(v=>`<button data-g="${k}" data-v="${v}" aria-pressed="false">${v}</button>`).join('')}</div></fieldset>`;
+ const range=k=>{const [l,a,b,s]=RANGES[k];return `<fieldset><legend>${l}</legend><output id="o-${k}"></output>${[a,b].map((v,i)=>`<input type="range" data-r="${k}" data-i="${i}" min="${a}" max="${b}" step="${s}" value="${v}" aria-label="${l} ${i?'do':'od'}">`).join('')}</fieldset>`};
+ $('#filters').innerHTML=group(all[0])+group('body')+range('year')+range('km')+range('price')+range('kw')+all.slice(2).map(group).join('');
+ $('#q').value='';
+}
+const rtext=k=>fmt[k](rng[k][0])+' – '+fmt[k](rng[k][1]);
+function car(c){
+ const roof={Kombi:'M80 78L112 48H235L258 80',SUV:'M80 76L112 40H232L256 78',MPV:'M70 80L125 40H235L258 80',Van:'M60 80L100 32H262V80',Pickup:'M95 80L122 42H180L188 80',Kabriolet:'M105 80L130 56L138 80',Sedan:'M90 80L125 48H200L235 80','Kupé':'M85 82L140 50H190L250 82',Hatchback:'M82 80L118 47H205L245 80'}[c.body]||'M85 82L140 50H190L250 82';
+ return `<svg viewBox="0 0 320 200" role="img" aria-label="Ilustrace: ${c.name}"><path d="${roof}Z" fill="${c.color}" stroke="#aab6c6" stroke-width="3"/><path d="M35 130V100Q40 82 75 79L260 77Q288 82 290 105V130Z" fill="${c.color}" stroke="#aab6c6" stroke-width="2"/>${[88,238].map(x=>`<circle cx="${x}" cy="130" r="23" fill="#0b0e12"/><circle cx="${x}" cy="130" r="10" fill="#9aa6b5"/>`).join('')}</svg>`;
+}
+function render(){
+ const q=slug($('#q').value.trim()),list=CARS.filter(c=>
+  (!q||slug([c.name,c.extra,c.body,c.fuel].join(' ')).includes(q))&&
+  Object.entries(sel).every(([k,s])=>!s.size||s.has(c[k]))&&
+  Object.entries(rng).every(([k,[a,b]])=>(c[k]==null||(c[k]>=a&&c[k]<=b)))&&
+  (!onlyFav||favs.has(c.id)));
+ const by={new:(a,b)=>a.mins-b.mins,cheap:(a,b)=>a.price-b.price,exp:(a,b)=>b.price-a.price,km:(a,b)=>a.km-b.km};
+ list.sort(by[$('#sort').value]);
+ const n=list.length;
+ $('#count').textContent=`${n===1?'Nalezen':n>1&&n<5?'Nalezeny':'Nalezeno'} ${n} ${n===1?'vůz':n>1&&n<5?'vozy':'vozů'}`;
+ Object.keys(RANGES).forEach(k=>$('#o-'+k).textContent=rtext(k));
+ $('#favs').textContent=`♥ Oblíbené (${favs.size})`;
+ $('#grid').className=view;
+ $('#grid').innerHTML=list.map(c=>`<article class="card">
+ <a class="cover" href="${c.url}" target="_blank" rel="noopener" aria-label="Otevřít inzerát ${c.name}"></a>
+ <div class="pic">${car(c)}${FOTKY[c.id]?`<img src="${FOTKY[c.id]}" alt="${c.name}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="badge src" style="--c:${SC[c.source]}">${c.source}${c.real?'':' (ukázka)'}</span><span class="badge time">${ago(c.mins)}</span></div>
+ <div class="body"><h3>${c.name}</h3><div class="price">${money(c.price)}</div>
+ <div class="tags">${[c.year??'rok ?',num(c.km)+' km',power(c.kw),c.fuel].map(t=>`<span>${t}</span>`).join('')}</div>
+ <output>${c.extra}</output>
+ <div class="foot"><span>${c.region}, ${c.country}</span>
+ <button class="act" data-fav="${c.id}" aria-pressed="${favs.has(c.id)}" aria-label="Oblíbené">${favs.has(c.id)?'♥':'♡'}</button>
+ <a class="act" href="${c.url}" target="_blank" rel="noopener" aria-label="Otevřít původní inzerát">↗</a></div></div></article>`).join('')||'<p>Tomuto filtru nic neodpovídá. Rozšiřte rozsahy nebo vymažte filtry. Hlídací pes vás může upozornit, až se takové auto objeví.</p>';
+}
+function summary(){
+ const out=[];
+ if($('#q').value.trim())out.push('Hledaný text: '+$('#q').value.trim());
+ for(const k in sel)if(sel[k].size)out.push(GROUPS[k]+': '+[...sel[k]].join(', '));
+ for(const k in rng){const r=RANGES[k];if(rng[k][0]!==r[1]||rng[k][1]!==r[2])out.push(r[0]+': '+rtext(k))}
+ return out.length?out:['Bez omezení – všechna nová auta'];
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.g){const s=sel[b.dataset.g],v=b.dataset.v;s.has(v)?s.delete(v):s.add(v);b.setAttribute('aria-pressed',s.has(v));render()}
+ else if(b.dataset.fav){const id=+b.dataset.fav;favs.has(id)?favs.delete(id):favs.add(id);try{localStorage.setItem('favs',JSON.stringify([...favs]))}catch(x){}render()}
+ else if(b.dataset.view){view=b.dataset.view;$$('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}
+ else if(b.id==='cur'){cur=cur==='Kč'?'€':'Kč';b.textContent=cur;render()}
+ else if(b.id==='pow'){unit=unit==='kW'?'hp':'kW';b.textContent=unit;render()}
+ else if(b.id==='favs'){onlyFav=!onlyFav;b.setAttribute('aria-pressed',onlyFav);render()}
+ else if(b.id==='reset'){build();onlyFav=false;$('#favs').setAttribute('aria-pressed',false);render()}
+ else if(b.id==='ftoggle'){b.setAttribute('aria-expanded',$('#side').classList.toggle('open'))}
+ else if(b.classList.contains('alert')){$('#sum').replaceChildren(...summary().map(t=>Object.assign(document.createElement('li'),{textContent:t})));$('#offer').hidden=false;$('#done').hidden=true;$('#err').textContent='';$('#dlg').showModal()}
+ else if(b.classList.contains('close'))$('#dlg').close();
+ else if(b.id==='pay'){const ch=$('#ch').value,v=$('#contact').value.trim(),ok=ch==='E-mail'?/^\S+@\S+\.\S+$/.test(v):/^\+?[\d ]{9,16}$/.test(v);
+  if(!ok){$('#err').textContent=ch==='E-mail'?'Zadejte e-mail ve tvaru jmeno@domena.cz.':'Zadejte telefonní číslo, např. +420 123 456 789.';return}
+  $('#dtext').textContent=`Kanál: ${ch}, kontakt: ${v}. V ukázce se nic nestrhlo a žádné zprávy chodit nebudou.`;$('#offer').hidden=true;$('#done').hidden=false}
+});
+$('#ch').onchange=e=>{const m=e.target.value==='E-mail',i=$('#contact');i.type=m?'email':'tel';i.value='';i.placeholder=m?'jan@example.cz':'+420 123 456 789';$('#clabel').textContent=m?'E-mailová adresa':'Telefonní číslo'};
+document.addEventListener('input',e=>{
+ const t=e.target,k=t.dataset.r;
+ if(k){const i=+t.dataset.i;let v=+t.value;v=i?Math.max(v,rng[k][0]):Math.min(v,rng[k][1]);t.value=v;rng[k][i]=v;render()}
+ else if(t.id==='q'||t.id==='sort')render();
+});
+async function nacti(){
+ try{
+  const data=await (await fetch('cars.json?t='+Date.now())).json();
+  let pribylo=0;
+  for(const a of data){
+   if(CARS.some(c=>c.url===a.url))continue;
+   CARS.push({...a,real:true,mins:a.date?Math.max(0,Math.floor((Date.now()-new Date(a.date))/60000)):999999});
+   FOTKY[a.id]=a.photo;pribylo++;
+  }
+  if(!pribylo)return;
+  const s=sel,r=rng,q=$('#q').value;
+  build();sel=s;rng=r;$('#q').value=q;
+  $$('[data-g]').forEach(b=>b.setAttribute('aria-pressed',sel[b.dataset.g].has(b.dataset.v)));
+  $$('[data-r]').forEach(i=>i.value=rng[i.dataset.r][+i.dataset.i]);
+  render();
+ }catch(e){console.warn('cars.json se nepodařilo načíst',e)}
+}
+build();render();nacti();setInterval(nacti,5*60*1000);
+</script>
+</body>
+</html>

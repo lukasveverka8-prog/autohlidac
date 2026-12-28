@@ -1,0 +1,52 @@
+# Stáhne nové inzeráty z RSS Bazoše a přidá je do cars.json (jen standardní knihovna)
+import json, re, html, urllib.request, xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+
+FEED = 'https://www.bazos.cz/rss.php?rub=au'
+MAX = 1000
+ZNACKY = ['Škoda','Volkswagen','Audi','BMW','Mercedes-Benz','Ford','Opel','Renault','Peugeot','Citroën','Toyota',
+          'Hyundai','Kia','Mazda','Honda','Nissan','Volvo','Seat','Fiat','Dacia','Suzuki','Mitsubishi','Porsche','Tesla']
+ALIASY = {'skoda':'Škoda','vw':'Volkswagen','mercedes':'Mercedes-Benz','citroen':'Citroën'}
+
+def cislo(vzor, text):
+    m = re.search(vzor, text, re.I)
+    return int(re.sub(r'\D', '', m.group(1))) if m else None
+
+def zpracuj(nazev, odkaz, popis, datum):
+    idm = re.search(r'auto\.bazos\.cz/inzerat/(\d+)/', odkaz)
+    if not idm: return None
+    text = html.unescape(re.sub('<[^>]+>', ' ', nazev + ' ' + popis))
+    jmena = {z.lower(): z for z in ZNACKY} | ALIASY
+    znacka = next((jmena[s] for s in re.findall(r'[\w-]+', nazev.lower()) if s in jmena), None)
+    rok = cislo(r'(?:r\.?\s?v\.?|rok výroby|rok)\s*:?\s*(?:\d{1,2}\s*/\s*)?((?:19|20)\d\d)\b', text) \
+          or cislo(r'\b((?:199|20[0-2])\d)\b', nazev)
+    km = cislo(r'(\d{1,3}(?:[ .]?\d{3})+)\s*km\b', text)
+    if km is None:
+        tis = cislo(r'(\d{2,3})\s*tis\.?\s*km', text)
+        km = tis * 1000 if tis else None
+    if not znacka or (rok is None and km is None): return None   # díly, pneu, poptávky
+    i = int(idm.group(1))
+    palivo = next((p for p, v in [('Nafta', r'nafta|diesel|tdi|cdi|hdi'), ('Elektro', r'elektro'), ('Hybrid', r'hybrid'),
+                   ('LPG', r'\blpg\b'), ('Benzín', r'benz[ií]n|tsi|tfsi|mpi')] if re.search(v, text, re.I)), 'Neuvedeno')
+    return dict(id=i, brand=znacka, name=nazev.strip(), body='Neuvedeno', year=rok, km=km,
+                kw=cislo(r'\b(\d{2,3})\s*kw\b', text), fuel=palivo,
+                price=cislo(r'(\d{1,3}(?:[ .]?\d{3})+)\s*(?:Kč|,-)', text),
+                country='ČR', region='Neuvedeno', source='Bazoš', color='#8fa3bd', extra='', url=odkaz,
+                date=datum, photo=f'https://www.bazos.cz/img/1t/{i % 1000:03d}/{i}.jpg')
+
+def main():
+    req = urllib.request.Request(FEED, headers={'User-Agent': 'AutoHlidac/1.0 (osobni projekt)'})
+    koren = ET.fromstring(urllib.request.urlopen(req, timeout=30).read())
+    try: auta = {a['id']: a for a in json.load(open('cars.json', encoding='utf-8'))}
+    except FileNotFoundError: auta = {}
+    pred = len(auta)
+    for it in koren.iter('item'):
+        d = it.findtext('pubDate')
+        a = zpracuj(it.findtext('title', ''), it.findtext('link', ''), it.findtext('description', ''),
+                    parsedate_to_datetime(d).isoformat() if d else None)
+        if a: auta[a['id']] = a
+    nej = sorted(auta.values(), key=lambda a: a['id'], reverse=True)[:MAX]
+    json.dump(nej, open('cars.json', 'w', encoding='utf-8'), ensure_ascii=False)
+    print(f'Položek ve feedu: {len(list(koren.iter("item")))}, nových aut: {len(auta) - pred}, celkem: {len(nej)}')
+
+if __name__ == '__main__': main()
