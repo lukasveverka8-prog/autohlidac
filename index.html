@@ -110,14 +110,7 @@ const URLS={'Bazoš':c=>'https://auto.bazos.cz/?hledat='+encodeURIComponent(c),'
 // FOTKY: pořadí auta (od 0) → přímá adresa náhledové fotky z inzerátu, např. 0:'https://.../foto.jpg'
 const FOTKY={};
 // skutečné inzeráty z Bazoše, stav k 28. 12. 2026
-const REAL=[
-['Audi','A5 3.0 TDI','Kupé',2009,285000,176,'Nafta',195000,'Středočeský',60480,'S-line, quattro, Bang & Olufsen','226538164/audi-a5-30tdi-176kw','1/164/226538164.jpg'],
-['Audi','A5 3.0 TDI','Neuvedeno',2008,280000,176,'Nafta',140000,'Olomoucký',120,'manuál, kožené sedačky','228250385/audi-a5-30-tdi','1t/385/228250385.jpg?t=1798466386'],
-['Audi','A5 Sportback 2.0 TFSI','Hatchback',2010,249000,155,'Benzín',175000,'Jihočeský',180,'quattro, S line','228242548/audi-a5-sportback-20-tfsi-155kw-2010-quattro-3x-s-line','1t/548/228242548.jpg'],
-['Audi','A5 2.0 TDI','Neuvedeno',2009,239000,125,'Nafta',158000,'Středočeský',240,'nové brzdy','228238432/audi-a5-20tdi-125-kw','1t/432/228238432.jpg'],
-['Audi','A5 Sportback 2.0 TDI','Hatchback',2012,196185,130,'Nafta',249000,'Královéhradecký',1500,'automat, S line','228215967/audi-a5-sportback-s-line-20-tdi-130-kw-automat','1t/967/228215967.jpg?t=1798452936'],
-['Audi','A5 3.0 TDI quattro','Neuvedeno',2011,278000,176,'Nafta',200000,'Jihomoravský',1600,'quattro','228196578/audi-a5-quattro-30-tdi','1t/578/228196578.jpg'],
-['BMW','116i','Hatchback',2008,213000,90,'Benzín',49000,'Středočeský',15840,'nová STK, manuál','227872696/bmw-116i-e81-r-v-2008-nova-stk-bez-koroze','1t/696/227872696.jpg?t=1797513802']];
+const REAL=[];
 // url = v ostré verzi přesná adresa konkrétního inzerátu
 const CARS=RAW.map((r,id)=>{const [brand,model,body,year,km,kw,fuel,price,country,region,source,mins,color,extra]=r,name=brand+' '+model;return{id,brand,name,body,year,km,kw,fuel,price,country,region,source,mins,color,extra,url:URLS[source](name,brand)}});
 
@@ -153,7 +146,7 @@ function render(){
   Object.entries(sel).every(([k,s])=>!s.size||s.has(c[k]))&&
   Object.entries(rng).every(([k,[a,b]])=>(c[k]==null||(c[k]>=a&&c[k]<=b)))&&
   (!onlyFav||favs.has(c.id)));
- const by={new:(a,b)=>a.mins-b.mins,cheap:(a,b)=>a.price-b.price,exp:(a,b)=>b.price-a.price,km:(a,b)=>a.km-b.km};
+ const by={new:(a,b)=>a.mins-b.mins,cheap:(a,b)=>(a.price??1e12)-(b.price??1e12),exp:(a,b)=>(b.price??-1)-(a.price??-1),km:(a,b)=>(a.km??1e12)-(b.km??1e12)};
  list.sort(by[$('#sort').value]);
  const n=list.length;
  $('#count').textContent=`${n===1?'Nalezen':n>1&&n<5?'Nalezeny':'Nalezeno'} ${n} ${n===1?'vůz':n>1&&n<5?'vozy':'vozů'}`;
@@ -163,10 +156,10 @@ function render(){
  $('#grid').innerHTML=list.map(c=>`<article class="card">
  <a class="cover" href="${c.url}" target="_blank" rel="noopener" aria-label="Otevřít inzerát ${c.name}"></a>
  <div class="pic">${car(c)}${FOTKY[c.id]?`<img src="${FOTKY[c.id]}" alt="${c.name}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="badge src" style="--c:${SC[c.source]}">${c.source}${c.real?'':' (ukázka)'}</span><span class="badge time">${ago(c.mins)}</span></div>
- <div class="body"><h3>${c.name}</h3><div class="price">${money(c.price)}</div>
- <div class="tags">${[c.year??'rok ?',num(c.km)+' km',power(c.kw),c.fuel].map(t=>`<span>${t}</span>`).join('')}</div>
+  <div class="body"><h3>${c.name}</h3>${c.price==null?'':`<div class="price">${money(c.price)}</div>`}
+  <div class="tags">${[c.year,c.km==null?null:num(c.km)+' km',c.kw==null?null:power(c.kw),c.fuel==='Neuvedeno'?null:c.fuel].filter(Boolean).map(t=>`<span>${t}</span>`).join('')}</div>
  <output>${c.extra}</output>
- <div class="foot"><span>${c.region}, ${c.country}</span>
+  <div class="foot"><span>${c.region==='Neuvedeno'?c.country:c.region+', '+c.country}</span>
  <button class="act" data-fav="${c.id}" aria-pressed="${favs.has(c.id)}" aria-label="Oblíbené">${favs.has(c.id)?'♥':'♡'}</button>
  <a class="act" href="${c.url}" target="_blank" rel="noopener" aria-label="Otevřít původní inzerát">↗</a></div></div></article>`).join('')||'<p>Tomuto filtru nic neodpovídá. Rozšiřte rozsahy nebo vymažte filtry. Hlídací pes vás může upozornit, až se takové auto objeví.</p>';
 }
