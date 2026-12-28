@@ -30,6 +30,18 @@ def je_dil(nazev, cena, km):
     auto = km and km > 20000 and re.search(NAFTA + '|' + BENZIN, nazev, re.I)
     return not auto
 
+DALSI_DILY = r'\b(autor[aá]di\w*|r[aá]di[oa]|koberc\w*|kobereč\w*|zrc[aá]tk\w*|tažné zařízení|autosedačk\w*|sedačk[ay]|st[rř]ešní (box|nosič)\w*|kryt\w*|kl[ií]č\w*|tlumič\w*|brzdov\w*|spojk[au]|alternátor\w*|startér\w*|mask[au]|maska)\b'
+NEAUTO = r'\b(koup[ií]m|vykoup[ií]m|výkup|sháním|poptávám|pronájem|pronajmu|půjčovna|přívěs\w*|vozík|čtyřkolk\w*|motorka|skútr)\b'
+
+def druh(a):
+    nazev, cena, km = a['name'], a.get('price'), a.get('km')
+    if re.search(NEAUTO, nazev, re.I): return 'ostatni'
+    if je_dil(nazev, cena, km) or (re.search(DALSI_DILY, nazev, re.I) and (cena or 0) < 30000): return 'dily'
+    motor = re.search(NAFTA + '|' + BENZIN + r'|\b\d{2,3} ?kw\b', nazev, re.I)
+    dukazy = sum(bool(x) for x in (a.get('year'), km, a.get('kw'), motor))
+    if dukazy < 2 or (cena is not None and cena < 10000): return 'ostatni'   # nejisté se nezobrazí
+    return 'auto'
+
 def urci_palivo(nazev, text=''):
     for t in (nazev, text):   # název má přednost před popisem
         if re.search(r'\blpg\b', t, re.I): return 'LPG'
@@ -139,9 +151,10 @@ def main():
             if a.get('fuel') == 'Elektro': a['fuel'] = urci_palivo(a['name']); a['checked'] = 0
     zkontroluj(auta)
     for a in auta.values():   # přeřadí všechna uložená auta a díly
-        a['kat'] = 'dily' if je_dil(a['name'], a.get('price'), a.get('km')) else 'auto'
+        a['kat'] = druh(a)
     nej = sorted(auta.values(), key=lambda a: a['id'], reverse=True)[:MAX]
     json.dump(nej, open('cars.json', 'w', encoding='utf-8'), ensure_ascii=False)
+    print('Skryto jako nejisté:', [a['name'] for a in nej if a['kat'] == 'ostatni'][:30])
     print(f'Položek ve feedu: {len(list(koren.iter("item")))}, nových aut: {len(auta) - pred}, celkem: {len(nej)}')
 
 if __name__ == '__main__': main()
