@@ -1,0 +1,18 @@
+name: Aktualizace aut
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stahni:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python aktualizuj.py
+      - run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add cars.json
+          git diff --cached --quiet || (git commit -m "Nova auta" && git push)
