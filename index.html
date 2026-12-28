@@ -201,7 +201,7 @@ document.addEventListener('input',e=>{
 });
 async function nacti(){
  try{
-  const data=await (await fetch('cars.json?t='+Date.now())).json();
+  const data=await (await fetch('https://raw.githubusercontent.com/lukasveverka8-prog/autohlidac/main/cars.json?t='+Date.now())).json();
   let pribylo=0;
   for(const a of data){
    if(CARS.some(c=>c.url===a.url))continue;
