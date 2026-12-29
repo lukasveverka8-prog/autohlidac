@@ -11,13 +11,12 @@ h1{display:flex;align-items:center;gap:8px}h1 svg{width:24px;height:24px;stroke:
 .odo{display:flex;gap:8px;margin:4px 0}.odo input{width:50%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 #typ{display:flex;gap:4px;margin-bottom:18px}#typ button{flex:1;padding:6px 4px;font-size:13px}
 #stitky{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}#stitky button{padding:3px 10px;font-size:13px}
-.chips img{width:17px;height:17px;margin-right:5px;vertical-align:-3px}
-:root:not([data-theme=light]) .chips img{filter:invert(1)}
+.chips img{width:26px;height:26px;padding:2px;margin-right:6px;vertical-align:middle;background:#fff;border-radius:6px}
 .foot a.misto{position:relative;z-index:2;color:inherit}`;
 document.head.append(css);
 
 const vse=new Map(), bezFotky=new Set(), puvRender=render, puvBuild=build;
-let typ='vse', cekam, vsechny=false;
+let typ='auto', cekam, vsechny=false;
 const VOLNE=['km','price','kw'];   // bez přednastavených mezí
 VOLNE.forEach(k=>{RANGES[k][1]=0;RANGES[k][2]=Infinity;rng[k]=[0,Infinity]});
 const text=(k,[a,b])=>[a>0?'od '+fmt[k](a):'',b<Infinity?'do '+fmt[k](b):''].join(' ').trim();
@@ -26,6 +25,10 @@ const el=(tag,id,html)=>Object.assign(document.createElement(tag),{id,innerHTML:
 document.title='AutoTip.cz – ojetá auta a díly';
 $('h1').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></svg>AutoTip.cz';
 
+const obnovit=el('button','obnovit','🔄 Obnovit');
+obnovit.onclick=()=>location.reload();
+$('#favs').before(obnovit);
+
 const rezim=el('button','rezim');
 const nastav=t=>{document.documentElement.dataset.theme=t;rezim.textContent=t==='light'?'🌙 Tmavý':'☀️ Světlý';try{localStorage.setItem('rezim',t)}catch(e){}};
 $('#favs').before(rezim);
@@ -33,7 +36,7 @@ let ulozeny;try{ulozeny=localStorage.getItem('rezim')}catch(e){}
 nastav(ulozeny||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'));
 rezim.onclick=()=>nastav(document.documentElement.dataset.theme==='light'?'dark':'light');
 
-const prepinac=el('div','typ','<button class="seg" data-zal="vse">Vše</button><button class="seg" data-zal="auto">Celá auta</button><button class="seg" data-zal="dily">Díly a kola</button>');
+const prepinac=el('div','typ','<button class="seg" data-zal="auto">Auta</button><button class="seg" data-zal="dily">Díly, kola a ostatní</button>');
 $('#filters').before(prepinac);
 const stitky=el('div','stitky');$('#grid').before(stitky);
 
@@ -57,7 +60,7 @@ build=function(){
  }
  Object.keys(RANGES).forEach(k=>{
   const d=document.createElement('div');d.className='odo';
-  d.innerHTML=[0,1].map(i=>`<input type="number" data-n="${k}" data-i="${i}" placeholder="${i?'do':'od'}" min="0" aria-label="${RANGES[k][0]} ${i?'do':'od'}">`).join('');
+  d.innerHTML=[0,1].map(i=>`<input type="number" data-n="${k}" data-i="${i}" placeholder="${i?'do':'od'}" min="0" step="${{km:5000,price:10000,kw:10}[k]||1}" aria-label="${RANGES[k][0]} ${i?'do':'od'}">`).join('');
   $('#o-'+k).after(d);
   if(VOLNE.includes(k)){$('#o-'+k).hidden=true;$$(`[data-r="${k}"]`).forEach(x=>x.remove())}
  });
@@ -66,7 +69,7 @@ build=function(){
 render=function(){
  CARS.forEach(c=>vse.set(c.url,c));
  CARS.length=0;
- vse.forEach(c=>{const k=c.kat||'auto';if(FOTKY[c.id]&&!bezFotky.has(c.url)&&k!=='ostatni'&&(typ==='vse'||k===typ))CARS.push(c)});
+ vse.forEach(c=>{const k=c.kat||'auto';if(FOTKY[c.id]&&!bezFotky.has(c.url)&&(typ==='auto')===(k==='auto'))CARS.push(c)});
  puvRender();
  $$('#grid .card').forEach(k=>{
   const c=vse.get(k.querySelector('.cover').getAttribute('href'));if(!c)return;
